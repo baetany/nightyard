@@ -1157,6 +1157,9 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+if (typeof RTCPeerConnection === 'undefined') {
+  $('lobbyMsg').textContent = '이 브라우저는 친구 연결을 지원하지 않아. 혼자 연습만 가능해';
+}
 $('loading').classList.add('hidden');
 $('lobby').classList.remove('hidden');
 $('credit').classList.remove('hidden');
