@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIGHTYARD</title>
+<style>
+  :root {
+    --ink: #e9edf2;
+    --dim: #8b94a3;
+    --line: rgba(220, 230, 245, 0.14);
+    --panel: rgba(8, 11, 16, 0.62);
+    --accent: #ffb547;
+    --danger: #ff4a3a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #04060a; overflow: hidden; color: var(--ink);
+    font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif; }
+  canvas { display: block; }
+  .hidden { display: none !important; }
+  button { font: inherit; }
+
+  /* 로딩 */
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #04060a; z-index: 50; }
+  #loading .bar { width: 220px; height: 2px; background: var(--line); margin-top: 14px; }
+  #loading .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .2s; }
+  #loading p { margin: 0; font-size: 12px; letter-spacing: .3em; color: var(--dim); }
+
+  /* 로비 */
+  #lobby { position: fixed; inset: 0; display: flex; align-items: center; padding-left: 7vw; z-index: 20;
+    background: linear-gradient(90deg, rgba(3,5,8,.92) 0%, rgba(3,5,8,.6) 38%, rgba(3,5,8,0) 70%); }
+  .lob { width: 360px; }
+  .logo { font-size: 64px; font-weight: 800; letter-spacing: .04em; line-height: .9; margin: 0; }
+  .logo span { color: var(--accent); }
+  .tag { color: var(--dim); margin: 14px 0 34px; font-size: 15px; }
+  label.f { display: block; font-size: 11px; letter-spacing: .18em; color: var(--dim); margin: 0 0 6px; }
+  input.t { width: 100%; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--ink);
+    padding: 12px 14px; font: inherit; font-size: 16px; border-radius: 3px; outline: none; }
+  input.t:focus { border-color: rgba(255,181,71,.6); }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn { flex: 1; padding: 13px 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--ink);
+    border-radius: 3px; cursor: pointer; font-size: 15px; text-align: left; }
+  .btn:hover, .btn:focus-visible { background: rgba(255,255,255,.1); outline: none; }
+  .btn.main { background: var(--accent); color: #1a1206; border-color: var(--accent); font-weight: 700; }
+  .btn.main:hover { background: #ffc469; }
+  .btn small { display: block; font-size: 11px; opacity: .7; margin-top: 2px; font-weight: 400; }
+  #code { text-transform: uppercase; letter-spacing: .3em; width: 130px; flex: none; text-align: center; }
+  #lobbyMsg { min-height: 20px; font-size: 13px; color: var(--accent); margin-top: 14px; }
+  .keys { margin-top: 28px; font-size: 12.5px; color: var(--dim); line-height: 1.9; }
+  .keys b { display: inline-block; min-width: 22px; padding: 0 5px; margin-right: 2px; border: 1px solid var(--line); border-radius: 3px;
+    text-align: center; color: var(--ink); font-weight: 500; font-size: 11.5px; line-height: 18px; }
+  .q { display: flex; gap: 6px; margin-top: 18px; font-size: 12px; color: var(--dim); align-items: center; }
+  .q button { background: none; border: 1px solid var(--line); color: var(--dim); padding: 4px 9px; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .q button.on { color: var(--ink); border-color: rgba(255,255,255,.4); }
+  .credit { position: fixed; right: 18px; bottom: 14px; font-size: 11px; color: rgba(255,255,255,.28); z-index: 21; }
+
+  /* 게임 화면 */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .wave { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); text-align: center; }
+  .wave .n { font-size: 13px; letter-spacing: .35em; color: var(--dim); }
+  .wave .big { font-size: 30px; font-weight: 800; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+  .wave .sub { font-size: 12.5px; color: var(--dim); margin-top: 2px; }
+  .team { position: absolute; top: 22px; right: 22px; width: 210px; }
+  .team .room { font-size: 11px; letter-spacing: .2em; color: var(--dim); margin-bottom: 10px; text-align: right; }
+  .team .room b { color: var(--ink); letter-spacing: .3em; font-size: 13px; }
+  .mate { display: grid; grid-template-columns: 8px 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+  .mate .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .mate .hp { grid-column: 2 / 4; height: 3px; background: rgba(255,255,255,.1); margin-top: -4px; }
+  .mate .hp i { display: block; height: 100%; background: var(--ink); }
+  .mate.down .nm { color: var(--danger); }
+  .mate .k { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .me { position: absolute; left: 26px; bottom: 26px; width: 260px; }
+  .me .lbl { font-size: 11px; letter-spacing: .2em; color: var(--dim); display: flex; justify-content: space-between; }
+  .me .bar { height: 6px; background: rgba(255,255,255,.08); margin-top: 6px; position: relative; overflow: hidden; }
+  .me .bar i { position: absolute; inset: 0 auto 0 0; background: var(--ink); transition: width .15s; }
+  .me .bar i.lag { background: var(--danger); transition: width .8s .25s; }
+  .me .dash { height: 2px; margin-top: 4px; background: rgba(255,255,255,.08); }
+  .me .dash i { display: block; height: 100%; background: var(--accent); }
+  .gun { position: absolute; right: 26px; bottom: 26px; text-align: right; }
+  .gun .ammo { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .gun .ammo small { font-size: 16px; color: var(--dim); font-weight: 500; }
+  .gun .wn { font-size: 12px; letter-spacing: .2em; color: var(--dim); margin-top: 6px; }
+  .gun .slots { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+  .gun .slots span { font-size: 11px; padding: 2px 7px; border: 1px solid var(--line); color: var(--dim); border-radius: 2px; }
+  .gun .slots span.on { color: #1a1206; background: var(--accent); border-color: var(--accent); }
+  .gun .rl { height: 2px; background: rgba(255,255,255,.1); margin-top: 8px; width: 160px; margin-left: auto; }
+  .gun .rl i { display: block; height: 100%; background: var(--accent); width: 0; }
+  #banner { position: absolute; top: 34%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity .4s; }
+  #banner.show { opacity: 1; }
+  #banner .t { font-size: 46px; font-weight: 800; letter-spacing: .08em; }
+  #banner .s { font-size: 15px; color: var(--dim); margin-top: 6px; }
+  #hint { position: absolute; bottom: 90px; left: 0; right: 0; text-align: center; font-size: 14px; color: var(--ink); text-shadow: 0 1px 8px #000; }
+  #tags { position: fixed; inset: 0; pointer-events: none; z-index: 9; }
+  #tags div { position: absolute; transform: translate(-50%, -100%); font-size: 12px; white-space: nowrap; text-shadow: 0 1px 4px #000;
+    padding-bottom: 2px; }
+  #toast { position: absolute; left: 26px; top: 22px; font-size: 13px; color: var(--dim); line-height: 1.7; }
+
+  #over { position: fixed; inset: 0; display: grid; place-items: center; z-index: 30; background: rgba(3,4,7,.72); }
+  #over .box { text-align: center; }
+  #over h2 { font-size: 52px; margin: 0; letter-spacing: .06em; }
+  #over p { color: var(--dim); margin: 8px 0 22px; }
+  #over table { margin: 0 auto 24px; border-collapse: collapse; font-size: 14px; }
+  #over td { padding: 5px 16px; border-bottom: 1px solid var(--line); }
+  #over td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  #over .btn { display: inline-block; flex: none; width: 200px; text-align: center; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
+</script>
+</head>
+<body>
+<div id="loading"><div style="text-align:center"><p>LOADING</p><div class="bar"><i id="loadBar"></i></div></div></div>
+
+<div id="lobby" class="hidden">
+  <div class="lob">
+    <h1 class="logo">NIGHT<br><span>YARD</span></h1>
+    <p class="tag">비 오는 밤 컨테이너 야적장. 친구들이랑 끝까지 버텨.</p>
+    <label class="f" for="name">이름</label>
+    <input id="name" class="t" maxlength="10" autocomplete="off" spellcheck="false">
+    <div class="row" style="margin-top:16px">
+      <button class="btn main" id="btnHost">방 만들기<small>코드를 친구들한테 알려줘</small></button>
+    </div>
+    <div class="row">
+      <input id="code" class="t" maxlength="4" placeholder="코드" autocomplete="off" spellcheck="false">
+      <button class="btn" id="btnJoin">참가하기</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnSolo">혼자 연습</button>
+    </div>
+    <div id="lobbyMsg"></div>
+    <div class="keys">
+      <b>W</b><b>A</b><b>S</b><b>D</b> 이동&nbsp;&nbsp; <b>↑</b><b>←</b><b>↓</b><b>→</b> 그 방향으로 사격<br>
+      <b>Space</b> 구르기&nbsp;&nbsp; <b>R</b> 재장전&nbsp;&nbsp; <b>1</b><b>2</b><b>3</b> 무기 교체<br>
+      쓰러진 친구 옆에 3초 서 있으면 살릴 수 있어
+    </div>
+    <div class="q">화질 <button data-q="high">높음</button><button data-q="mid">중간</button><button data-q="low">낮음</button></div>
+  </div>
+</div>
+<div class="credit hidden" id="credit">캐릭터 three.js 예제 모델 · 벽돌 재질 three.js 예제 · 밤하늘 조명 Poly Haven</div>
+
+<div id="tags"></div>
+<div id="hud" class="hidden">
+  <div id="toast"></div>
+  <div class="wave"><div class="n" id="waveN">WAVE</div><div class="big" id="waveBig">1</div><div class="sub" id="waveSub"></div></div>
+  <div class="team"><div class="room" id="room"></div><div id="mates"></div></div>
+  <div class="me">
+    <div class="lbl"><span id="meName"></span><span id="meHp">100</span></div>
+    <div class="bar"><i class="lag" id="hpLag" style="width:100%"></i><i id="hpBar" style="width:100%"></i></div>
+    <div class="dash"><i id="dashBar" style="width:100%"></i></div>
+  </div>
+  <div class="gun">
+    <div class="ammo" id="ammo">30 <small>/ 150</small></div>
+    <div class="wn" id="wn">돌격소총</div>
+    <div class="rl"><i id="rlBar"></i></div>
+    <div class="slots"><span data-w="pistol">1 권총</span><span data-w="rifle">2 소총</span><span data-w="shotgun">3 샷건</span></div>
+  </div>
+  <div id="banner"><div class="t" id="bannerT"></div><div class="s" id="bannerS"></div></div>
+  <div id="hint"></div>
+</div>
+
+<div id="over" class="hidden">
+  <div class="box">
+    <h2>전멸</h2>
+    <p id="overSub"></p>
+    <table id="overTable"></table>
+    <button class="btn main" id="btnRestart">다시 시작</button>
+    <p id="overWait" style="margin-top:14px"></p>
+  </div>
+</div>
+
+<script src="./lib/peerjs.min.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
