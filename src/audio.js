@@ -1,4 +1,4 @@
-// 소리: 파일 없이 직접 합성 (빗소리, 총소리, 천둥, 로봇 소리)
+// 소리: 파일 없이 직접 합성 (빗소리, 총소리, 천둥, 좀비, 스킬)
 export class Sound {
   constructor() {
     this.ctx = null;
@@ -97,11 +97,13 @@ export class Sound {
     const ctx = this.ctx, t = ctx.currentTime;
     const { input } = this._spatial(x, z);
     const P = {
-      pistol: { body: 140, crack: 3200, len: 0.12, vol: 0.7 },
-      rifle: { body: 110, crack: 2600, len: 0.14, vol: 0.75 },
+      pistol: { body: 150, crack: 3200, len: 0.11, vol: 0.6 },
+      rifle: { body: 110, crack: 2600, len: 0.13, vol: 0.7 },
+      smg: { body: 140, crack: 3400, len: 0.08, vol: 0.5 },
       shotgun: { body: 70, crack: 1500, len: 0.3, vol: 1.0 },
+      dmr: { body: 80, crack: 2200, len: 0.32, vol: 0.95 },
+      turret: { body: 180, crack: 3800, len: 0.06, vol: 0.32 },
     }[kind] || { body: 120, crack: 2500, len: 0.12, vol: 0.7 };
-    // 폭발음 (노이즈)
     const n = ctx.createBufferSource(); n.buffer = this.noise;
     n.playbackRate.value = 0.8 + Math.random() * 0.3;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
@@ -111,21 +113,170 @@ export class Sound {
     this._env(ng, t, 0.002, P.vol, P.len);
     n.connect(lp).connect(ng).connect(input);
     n.start(t, Math.random()); n.stop(t + P.len + 0.05);
-    // 저음 펀치
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(P.body * 1.8, t);
     o.frequency.exponentialRampToValueAtTime(P.body * 0.4, t + 0.12);
     const og = ctx.createGain();
-    this._env(og, t, 0.002, P.vol * 0.9, 0.16);
+    this._env(og, t, 0.002, P.vol * 0.9, kind === 'dmr' ? 0.3 : 0.16);
     o.connect(og).connect(input);
-    o.start(t); o.stop(t + 0.2);
-    // 기계음 딸깍
+    o.start(t); o.stop(t + 0.35);
+    if (kind === 'turret') return;
     const c = ctx.createBufferSource(); c.buffer = this.noise;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 4200; bp.Q.value = 6;
     const cg = ctx.createGain();
-    this._env(cg, t + 0.03, 0.001, 0.15, 0.03);
+    this._env(cg, t + 0.03, 0.001, 0.12, 0.03);
     c.connect(bp).connect(cg).connect(input);
     c.start(t + 0.03, 0.5); c.stop(t + 0.08);
+  }
+
+  _tone(type, f0, f1, dur, vol, out, delay = 0, q) {
+    const ctx = this.ctx, t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = ctx.createGain(); this._env(g, t, Math.min(0.02, dur * 0.2), vol, dur);
+    let node = o;
+    if (q) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = q; node = o.connect(f); }
+    node.connect(g).connect(out || this.master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+
+  _noise(lo, hi, dur, vol, out, delay = 0, rate = 1, attack = 0.005) {
+    const ctx = this.ctx, t = ctx.currentTime + delay;
+    const n = ctx.createBufferSource(); n.buffer = this.noise; n.playbackRate.value = rate;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = lo;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = hi;
+    const g = ctx.createGain(); this._env(g, t, attack, vol, dur);
+    n.connect(hp).connect(lp).connect(g).connect(out || this.master);
+    n.start(t, Math.random()); n.stop(t + attack + dur + 0.05);
+  }
+
+  // 스킬 소리
+  skill(kind, x, z) {
+    if (!this.ctx) return;
+    const { input } = this._spatial(x ?? this.listener.x, z ?? this.listener.z);
+    switch (kind) {
+      case 'charge':
+        this._noise(200, 3000, 0.4, 0.6, input, 0, 0.6, 0.05);
+        this._tone('sawtooth', 90, 45, 0.35, 0.3, input, 0, 600);
+        break;
+      case 'overdrive':
+        this._tone('sawtooth', 70, 220, 0.6, 0.35, input, 0, 1400);
+        this._tone('square', 440, 880, 0.3, 0.08, input, 0.35, 3000);
+        break;
+      case 'heal':
+        [523, 659, 784].forEach((f, i) => this._tone('sine', f, f * 1.01, 0.5, 0.12, input, i * 0.08));
+        break;
+      case 'defib':
+        this._tone('sine', 1200, 1200, 0.5, 0.08, input, 0);
+        this._noise(100, 5000, 0.3, 0.9, input, 0.55, 1, 0.002);
+        this._tone('sine', 120, 40, 0.5, 0.8, input, 0.55);
+        [523, 784, 1046].forEach((f, i) => this._tone('triangle', f, f, 0.6, 0.12, input, 0.7 + i * 0.07));
+        break;
+      case 'turret':
+        this._noise(800, 4000, 0.1, 0.3, input, 0);
+        this._tone('square', 300, 900, 0.25, 0.06, input, 0.1, 2000);
+        this._noise(1500, 5000, 0.05, 0.25, input, 0.4);
+        break;
+      case 'emp':
+        this._tone('sawtooth', 60, 30, 0.9, 0.6, input, 0, 800);
+        this._noise(1000, 9000, 0.7, 0.5, input, 0, 1.5, 0.002);
+        this._tone('square', 2400, 200, 0.5, 0.08, input, 0, 5000);
+        break;
+      case 'mark':
+        this._tone('sine', 1800, 1800, 0.06, 0.1, input, 0);
+        this._tone('sine', 2400, 2400, 0.06, 0.1, input, 0.09);
+        this._noise(300, 1200, 0.5, 0.08, input, 0, 2);
+        break;
+      case 'railcharge':
+        this._tone('sawtooth', 200, 2400, 0.6, 0.12, input, 0, 4000);
+        break;
+      case 'rail':
+        this._noise(60, 8000, 0.6, 1.0, input, 0, 0.7, 0.002);
+        this._tone('sine', 160, 30, 0.6, 0.9, input, 0);
+        this._tone('sawtooth', 3000, 300, 0.4, 0.12, input, 0, 6000);
+        break;
+      case 'dash':
+        this._noise(400, 3000, 0.16, 0.18, input, 0, 1.4, 0.02);
+        break;
+      default:
+        break;
+    }
+  }
+
+  ui(kind) {
+    if (!this.ctx) return;
+    if (kind === 'select') this._tone('triangle', 660, 990, 0.08, 0.08);
+    else if (kind === 'start') { this._tone('triangle', 440, 440, 0.12, 0.1); this._tone('triangle', 660, 660, 0.18, 0.1, null, 0.1); }
+    else if (kind === 'join') this._tone('sine', 880, 1320, 0.12, 0.08);
+    else if (kind === 'pickup') { this._tone('triangle', 700, 1400, 0.1, 0.1); }
+    else if (kind === 'ready') this._tone('sine', 1320, 1320, 0.1, 0.07);
+    else if (kind === 'kill') this._tone('square', 1500, 1500, 0.025, 0.025, null, 0, 3000);
+  }
+
+  revive() {
+    if (!this.ctx) return;
+    [392, 523, 659, 784].forEach((f, i) => this._tone('triangle', f, f, 0.35, 0.1, null, i * 0.07));
+  }
+
+  downed() {
+    if (!this.ctx) return;
+    this._tone('sine', 220, 70, 1.2, 0.4);
+    this._noise(100, 600, 0.8, 0.2);
+  }
+
+  gate() {
+    if (!this.ctx) return;
+    this._noise(60, 500, 2.6, 0.25, null, 0, 0.4, 0.3);
+    [0, 0.8, 1.6].forEach((d) => this._tone('square', 880, 880, 0.25, 0.05, null, d, 2000));
+  }
+
+  roar(x, z, big = false) {
+    if (!this.ctx) return;
+    const { input } = this._spatial(x, z);
+    this._tone('sawtooth', big ? 70 : 140, big ? 40 : 80, big ? 1.6 : 0.8, big ? 0.9 : 0.25, input, 0, big ? 500 : 900);
+    this._noise(80, big ? 900 : 1500, big ? 1.4 : 0.6, big ? 0.6 : 0.2, input, 0, 0.5, 0.1);
+  }
+
+  slam(x, z) {
+    if (!this.ctx) return;
+    const { input } = this._spatial(x, z);
+    this._tone('sine', 90, 25, 0.8, 1.0, input);
+    this._noise(40, 1200, 0.7, 0.8, input, 0, 0.5, 0.002);
+    this.verbIn && this._noise(40, 600, 1.2, 0.4, this.verbIn, 0, 0.4);
+  }
+
+  groan(x, z) {
+    if (!this.ctx) return;
+    const { input, dist } = this._spatial(x, z);
+    if (dist > 26) return;
+    const f = 90 + Math.random() * 60;
+    this._tone('sawtooth', f, f * 0.7, 0.7 + Math.random() * 0.5, 0.06, input, 0, 500);
+    this._noise(200, 800, 0.6, 0.04, input, 0, 0.6, 0.1);
+  }
+
+  heli(on) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    if (on && !this.heliNode) {
+      const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true; src.playbackRate.value = 0.35;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 11;
+      const lg = ctx.createGain(); lg.gain.value = 0.18;
+      lfo.connect(lg).connect(g.gain);
+      src.connect(lp).connect(g).connect(this.master);
+      src.start(); lfo.start();
+      this.heliNode = { src, g, lfo };
+    }
+    if (!on && this.heliNode) {
+      const n = this.heliNode; this.heliNode = null;
+      try { n.src.stop(ctx.currentTime + 0.1); n.lfo.stop(ctx.currentTime + 0.1); } catch (_) { /* 이미 멈춤 */ }
+    }
+  }
+
+  heliLevel(v) {
+    if (this.heliNode) this.heliNode.g.gain.setTargetAtTime(Math.max(0, Math.min(0.5, v)), this.ctx.currentTime, 0.2);
   }
 
   click() {
@@ -150,31 +301,17 @@ export class Sound {
 
   hit(x, z) {
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime;
     const { input } = this._spatial(x, z);
-    // 금속 맞는 소리
-    for (const f of [1900 + Math.random() * 400, 3100 + Math.random() * 500]) {
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-      const g = ctx.createGain(); this._env(g, t, 0.001, 0.07, 0.09);
-      o.connect(g).connect(input); o.start(t); o.stop(t + 0.12);
-    }
+    // 살에 맞는 둔탁한 소리
+    this._tone('sine', 160 + Math.random() * 40, 60, 0.08, 0.22, input);
+    this._noise(600, 2600, 0.06, 0.12, input, 0, 0.8, 0.002);
   }
 
   enemyDie(x, z, big) {
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime;
     const { input } = this._spatial(x, z);
-    const n = ctx.createBufferSource(); n.buffer = this.noise;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = big ? 500 : 900; bp.Q.value = 2;
-    const g = ctx.createGain(); this._env(g, t, 0.003, big ? 0.8 : 0.5, big ? 0.5 : 0.3);
-    n.connect(bp).connect(g).connect(input); n.start(t, Math.random()); n.stop(t + 0.6);
-    // 꺼지는 서보음
-    const o = ctx.createOscillator(); o.type = 'sawtooth';
-    o.frequency.setValueAtTime(big ? 220 : 420, t);
-    o.frequency.exponentialRampToValueAtTime(40, t + 0.45);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200;
-    const og = ctx.createGain(); this._env(og, t, 0.01, 0.12, 0.45);
-    o.connect(lp).connect(og).connect(input); o.start(t); o.stop(t + 0.5);
+    this._noise(150, big ? 700 : 1100, big ? 0.6 : 0.35, big ? 0.6 : 0.35, input, 0, 0.6, 0.005);
+    this._tone('sawtooth', big ? 120 : 210, big ? 40 : 70, big ? 0.7 : 0.45, big ? 0.2 : 0.1, input, 0, 700);
   }
 
   spit(x, z) {

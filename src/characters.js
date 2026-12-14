@@ -524,10 +524,24 @@ export class ZombieBody {
 
   hit(power = 1) { this.flinchK = Math.min(1, this.flinchK + 0.6 * power); this.flash = 1; }
 
+  // 풀에서 다시 꺼내 쓸 때
+  reset() {
+    this.dieK = 0; this.windK = 0; this.strikeK = 0; this.flinchK = 0; this.flash = 0; this.stunK = 0;
+    this.pivot.rotation.set(0, 0, 0);
+    this.pivot.position.set(0, 0, 0);
+    this.move.timeScale = this.L.ts;
+    this.root.visible = true;
+  }
+
+  hide() {
+    this.root.visible = false;
+    for (const e of this.eyes) e.visible = false;
+  }
+
   update(dt, s) {
     // s: {x,z,rot,speed,wind,strike,stun,dying,marked}
     this.time += dt;
-    this.root.position.set(s.x, 0, s.z);
+    this.root.position.set(s.x, s.y || 0, s.z);
     this.root.rotation.y = s.rot;
     const L = this.L;
     this.flash = Math.max(0, this.flash - dt * 6);

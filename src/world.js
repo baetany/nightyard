@@ -925,6 +925,7 @@ export function buildWorld(scene, assets, quality) {
     const W = 6, H = 4.2;
     const gte = { x, z, alongX, open: false, t: 0, cells: [] };
     gte.col = alongX ? box(x - W / 2, x + W / 2, z - 0.35, z + 0.35) : box(x - 0.35, x + 0.35, z - W / 2, z + W / 2);
+    gte.col.gate = true;
     const geo = new THREE.BoxGeometry(alongX ? W : 0.22, H, alongX ? 0.22 : W);
     geo.translate(0, -H / 2, 0);
     const door = new THREE.Mesh(geo, shutterMat);
@@ -1611,13 +1612,22 @@ export function buildWorld(scene, assets, quality) {
   {
     const hg = new THREE.Group();
     const body = new THREE.MeshStandardMaterial({ color: 0x2d3328, roughness: 0.45, metalness: 0.5 });
-    const b = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), body);
-    b.scale.set(2.3, 1.15, 1.2); b.position.y = 1.7;
+    const b = new THREE.Mesh(new THREE.CapsuleGeometry(1.05, 2.2, 10, 24).rotateZ(Math.PI / 2), body);
+    b.scale.set(1, 1.05, 1.08); b.position.y = 1.75;
     hg.add(b);
+    // 엔진 덮개, 배기구, 띠
+    const eng = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.6, 6, 16).rotateZ(Math.PI / 2), body);
+    eng.position.set(-0.4, 2.75, 0); eng.scale.set(1, 0.8, 1);
+    hg.add(eng);
+    for (const s2 of [-1, 1]) hg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.5, 10).rotateZ(Math.PI / 2), darkMetal).translateX(-1.5).translateY(2.75).translateZ(s2 * 0.35));
+    const stripeM = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.5, metalness: 0.3 });
+    hg.add(new THREE.Mesh(new THREE.CylinderGeometry(1.09, 1.09, 0.28, 24, 1, true).rotateZ(Math.PI / 2), stripeM).translateY(1.75).translateX(-0.6));
+    const winM = new THREE.MeshStandardMaterial({ color: 0x0b0e12, roughness: 0.15, metalness: 0.6 });
+    for (const s2 of [-1, 1]) hg.add(new THREE.Mesh(boxGeo(-0.2, 1.95, s2 * 1.1, 1.3, 0.55, 0.06), winM));
     const glass = new THREE.Mesh(new THREE.SphereGeometry(0.85, 20, 14), glassMat);
     glass.scale.set(1.25, 0.85, 1.0); glass.position.set(1.35, 1.9, 0);
     hg.add(glass);
-    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.3, 5, 12), body);
+    const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.42, 5, 12), body);
     boom.rotation.z = Math.PI / 2; boom.position.set(-4, 2, 0);
     hg.add(boom);
     hg.add(new THREE.Mesh(boxGeo(-6.4, 2.6, 0, 0.9, 1.3, 0.12), body));
@@ -1630,12 +1640,18 @@ export function buildWorld(scene, assets, quality) {
     hg.add(new THREE.Mesh(boxGeo(0, 3.0, 0, 0.5, 0.35, 0.5), darkMetal));
     const rotor = new THREE.Group();
     rotor.position.y = 3.2;
+    const bladeM = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.5, metalness: 0.4, transparent: true, opacity: 0.28, depthWrite: false });
     for (let i = 0; i < 4; i++) {
-      const bl = new THREE.Mesh(boxGeo(2.9, 0, 0, 5.8, 0.05, 0.32), darkMetal);
+      const bl = new THREE.Mesh(boxGeo(2.9, 0, 0, 5.8, 0.04, 0.22), bladeM);
       bl.rotation.y = (i * Math.PI) / 2;
       rotor.add(bl);
     }
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(5.8, 40), new THREE.MeshBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide }));
+    rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.3, 12), darkMetal));
+    const dc = canvas(128, 128), dx2 = dc.getContext('2d');
+    const gr = dx2.createRadialGradient(64, 64, 6, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.92, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    dx2.fillStyle = gr; dx2.fillRect(0, 0, 128, 128);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(5.8, 48), new THREE.MeshBasicMaterial({ color: 0x6a717a, map: toTexture(dc), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
     disc.rotation.x = -Math.PI / 2;
     rotor.add(disc);
     hg.add(rotor);
@@ -1647,7 +1663,8 @@ export function buildWorld(scene, assets, quality) {
     hg.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), strobe).translateY(0.6).translateX(-1));
     hg.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), redLightMat).translateX(-6.8).translateY(3.3));
     hg.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    hg.rotation.y = Math.PI / 2;
+    disc.castShadow = false;
+    hg.rotation.y = -Math.PI / 2;
     hg.visible = false;
     scene.add(hg);
     heli.group = hg; heli.rotor = rotor; heli.tail = tail; heli.strobe = strobe;
@@ -1681,7 +1698,9 @@ export function buildWorld(scene, assets, quality) {
       if (k >= 1) h.phase = 'off';
     }
     h.group.position.set(h.x, h.y + Math.sin(t * 1.7) * (h.y > 0.2 ? 0.15 : 0), h.z);
-    h.group.rotation.z = h.phase === 'in' ? -0.08 : h.phase === 'out' ? 0.1 : 0;
+    const yaw = h.phase === 'out' && h.t > 1.2 ? Math.PI / 2 : -Math.PI / 2;
+    h.group.rotation.y += (yaw - h.group.rotation.y) * Math.min(1, dt * 0.9);
+    h.group.rotation.z = h.phase === 'in' ? -0.08 : h.phase === 'out' ? -0.1 * Math.min(1, h.t / 2) : 0;
     h.rotor.rotation.y += dt * 38;
     h.tail.rotation.z += dt * 60;
     h.strobe.emissiveIntensity = (t * 1.3) % 1 < 0.08 ? 10 : 0;
@@ -1811,9 +1830,11 @@ export function buildWorld(scene, assets, quality) {
     colliders, playerColliders, grid, gates, spawns, lamps, hemi, moon, heli,
     zones: ZONES,
     setGate(i, open) { if (gates[i]) gates[i].open = open; },
+    addLamp(o) { return addLamp({ ...o }); },
+    removeLamp(L) { const i = lamps.indexOf(L); if (i >= 0) lamps.splice(i, 1); },
     heliCall() { if (heli.phase === 'off') { heli.phase = 'in'; heli.t = 0; } },
     heliLeave() { if (heli.phase !== 'off') { heli.phase = 'out'; heli.t = 0; } },
-    heliReset() { heli.phase = 'off'; heli.t = 0; heli.landed = false; },
+    heliReset() { heli.phase = 'off'; heli.t = 0; heli.landed = false; heli.group.rotation.y = -Math.PI / 2; },
     update(t, dt, focus, foci) {
       for (const u of updaters) u(t, dt);
       for (const L of lamps) if (L.fn) L.fn(t, L);
