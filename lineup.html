@@ -1,0 +1,34 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111}</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script></head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { prepareCharacters, Trooper, ZombieBody } from './src/characters.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x202428);
+scene.add(new THREE.HemisphereLight(0xaabbcc, 0x222222, 1.5));
+const d = new THREE.DirectionalLight(0xffffff, 2.5); d.position.set(3, 8, 6); d.castShadow = true; scene.add(d);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x333333 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+const L = new GLTFLoader();
+const [s, m] = await Promise.all([L.loadAsync('./assets/Soldier.glb'), L.loadAsync('./assets/Michelle.glb')]);
+prepareCharacters(s, m);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+const view = q.get('view') || 'front';
+if (view === 'front') { cam.position.set(Number(q.get('cx')||0), 1.6, Number(q.get('cz')||7)); cam.lookAt(Number(q.get('cx')||0), 1.1, 0); }
+else { cam.position.set(0, 15 * 0.6, 9 * 0.6); cam.lookAt(0, 0, 0); }
+const roles = [['assault', 0xff9a3c, [0.85, 0.72, 0.58], 'rifle'], ['medic', 0x5dffa0, [1.15, 1.15, 1.15], 'smg'], ['engineer', 0xffd24a, [1.05, 0.9, 0.5], 'shotgun'], ['marksman', 0x5cc8ff, [0.42, 0.5, 0.46], 'dmr']];
+const troops = roles.map(([role, col, tint, w], i) => { const t = new Trooper(role, col, tint); t.setWeapon(w); scene.add(t.root); return { t, x: -5.4 + i * 1.3 }; });
+const zt = ['walker', 'runner', 'spitter', 'brute', 'boss'];
+const zs = zt.map((ty, i) => ({ z: new ZombieBody(ty, scene), x: 0.6 + i * 1.5 + (ty === 'boss' ? 0.8 : 0) }));
+window.__zs = zs; window.__THREE = THREE; const aim = Number(q.get('aim') || 0), mv = q.get('mv');
+const clock = new THREE.Clock(); let t = 0;
+function loop() {
+  const dt = Math.min(0.05, clock.getDelta()); t += dt;
+  for (const { t: tr, x } of troops) tr.update(dt, { x, z: 0, aim, vx: mv ? Math.sin(+mv) * 5 : 0, vz: mv ? Math.cos(+mv) * 5 : 0, down: q.get('down') === '1' });
+  for (const { z, x } of zs) z.update(dt, { x, z: 0, rot: aim, speed: 1.5, wind: q.get('wind') === '1', strike: false, stun: false, dying: q.get('die') === '1', marked: false });
+  r.render(scene, cam); window.__frames = (window.__frames || 0) + 1; requestAnimationFrame(loop);
+}
+loop();
+</script></body></html>
